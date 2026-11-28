@@ -6,6 +6,7 @@
    • سیگنالینگ: قرص با پالس‌های قطع/وصل ۱۰ پالس بر ثانیه (۶۰٪ قطع) و شمارنده با فیلتر مدت؛ دکمه‌ای با دو آهنگ همزمان و دیکودر Goertzel.
    • مرکز: باتری ۴۸ ولت، ثبت‌کنندهٔ ارقام، ژانکتورها، دستهٔ بین‌شهری با تأخیر کابل/مایکروویو/ماهواره، بوق‌های ۴۲۵ هرتز.
    • موبایل: برج‌ها با همان مدل انتشار اتر (باند CELL)، ثبت‌نام، هندآور با هیسترزیس، کانال‌های محدود، ترافیک پس‌زمینه و فرمول ارلانگ B.
+   • ساخت و تنظیم: گوشی/موبایل/سیم‌کارت (PIN، PUK، اعتبار)/برج جدید، شماره‌گذاری یکتا، پورت‌های خط مرکز (MDF)، کابل اضافه و خرابی کابل (قطع، رطوبت).
    • صدا: مسیر بالا/پایین هر گوشی (باند ۳۰۰–۳۴۰۰ هرتز، تضعیف خط، همهمه، تأخیر، پژواک هیبرید، قطع‌شدگی موبایل) روی Web Audio. */
 (function () {
   'use strict';
@@ -41,8 +42,8 @@
 
   const T = (BZ.tel = {
     TONES, KEYS, SVC, PERS, GAUGES, MEDIA, DTMF_L, DTMF_H, I_MIN,
-    ex: { x: 50, y: 52, name: 'مرکز مخابرات', mains: true, soc: 1, alive: true, regs: 3, jun: 4, trunkN: 3, medium: 'cable', ec: true, load: 1, svcProg: 'persian1', pps: 10, loadA: 2 },
-    eps: [], by: {}, calls: [], cdr: [], log: [], rt: { cells: {}, trunk: { bg: 0, use: 0, off: 0, blk: 0, N: 3, apk: 1.8 } }, regs: { used: 0 }, dtmf: null, pers: {}, seq: 0,
+    ex: { x: 50, y: 52, name: 'مرکز مخابرات', mains: true, soc: 1, alive: true, regs: 3, jun: 4, trunkN: 3, medium: 'cable', ec: true, load: 1, svcProg: 'persian1', pps: 10, loadA: 2, ports: 12, att: 0.15, lose: 0.12, hom: 0.08 },
+    eps: [], sims: [], by: {}, calls: [], cdr: [], log: [], rt: { cells: {}, trunk: { bg: 0, use: 0, off: 0, blk: 0, N: 3, apk: 1.8 } }, regs: { used: 0 }, dtmf: null, pers: {}, seq: 0,
   });
 
   // ---------- ریاضی کمکی ----------
@@ -56,15 +57,15 @@
   const vfeed = () => (T.ex.mains ? 48 : 42 + 6 * T.ex.soc);
   const attAt = (e, f) => 8.686 * e.km * Math.sqrt(Math.PI * f * 2 * GAUGES[e.gauge] * C_KM);   // dB، α=√(ωR'C/2)
   function lineOf(e) {
-    const rho = GAUGES[e.gauge], Rl = 2 * e.km * rho, I = (vfeed() * 1000) / (Rl + R_PHONE + R_FEED);
-    return { km: e.km, Rl, I, att1k: attAt(e, 1000), att3k: attAt(e, 3000), Vring: V_RING * Z_BELL / (Z_BELL + Rl + R_RSRC) };
+    const rho = GAUGES[e.gauge], Rl = 2 * e.km * rho + (e.fault === 'wet' ? 600 : 0), cut = e.fault === 'cut', I = cut ? 0 : (vfeed() * 1000) / (Rl + R_PHONE + R_FEED);
+    return { km: e.km, Rl, I, att1k: attAt(e, 1000), att3k: attAt(e, 3000), Vring: cut ? 0 : V_RING * Z_BELL / (Z_BELL + Rl + R_RSRC) };
   }
   T.lineOf = lineOf; T.attAt = attAt;
-  const refreshLine = (e) => { if (e.kind === 'fixed') e.km = Math.max(0.1, ROUTE * Math.hypot(e.x - T.ex.x, e.y - T.ex.y)); };
+  const refreshLine = (e) => { if (e.kind === 'fixed') e.km = Math.max(0.1, ROUTE * Math.hypot(e.x - T.ex.x, e.y - T.ex.y) + (e.extra || 0)); };
   T.info = function (e) {
     if (e.kind === 'fixed') {
       const L = lineOf(e), ok = L.I >= I_MIN;
-      return Object.assign({}, L, { ok, weak: ok && L.I < 18, bell: L.Vring >= V_BELL_MIN, msg: !ok ? 'جریان حلقه کمتر از ۱۰ میلی‌آمپر؛ مرکز گوشی برداشته‌شده را تشخیص نمی‌دهد (ضخامت سیم را زیاد کنید یا خانه را نزدیک‌تر ببرید)' : L.I < 18 ? 'خط بلند: جریان کم و صدا ضعیف' : 'خط سالم' });
+      return Object.assign({}, L, { ok, weak: ok && L.I < 18, bell: L.Vring >= V_BELL_MIN, msg: e.fault === 'cut' ? 'کابل قطع است (مدار باز): هیچ جریانی نمی‌گذرد' : e.fault === 'wet' && ok ? 'رطوبت در کابل: مقاومت اضافه و نویز زیاد' : !ok ? 'جریان حلقه کمتر از ۱۰ میلی‌آمپر؛ مرکز گوشی برداشته‌شده را تشخیص نمی‌دهد (ضخامت سیم را زیاد کنید یا خانه را نزدیک‌تر ببرید)' : L.I < 18 ? 'خط بلند: جریان کم و صدا ضعیف' : 'خط سالم' });
     }
     const q = e.q || 0; return { q, dBm: Math.round(-113 + 62 * q), bars: Math.round(q * 5), cell: e.cell, ok: !!e.cell, msg: e.on ? (e.cell ? 'ثبت‌شده در ' + (W.cells.find((c) => c.id === e.cell) || {}).name : 'بدون پوشش') : 'خاموش' };
   };
@@ -136,7 +137,7 @@
       const L = lineOf(e); att1k = L.att1k;
       const X = Math.max(0.3, att1k * (Math.sqrt(3.4) - 1));   // افت اضافهٔ ۳٫۴kHz نسبت به ۱kHz (قانون √f)
       fc = clamp(3400 / Math.pow(Math.pow(10, X / 10) - 1, 0.25), 900, 3400);
-      noise = 0.003 + 0.03 * env.noise * (L.km / 8); hum = 0.07 * env.interference * (L.km / 6); dly = 0.0003;
+      noise = (0.003 + 0.03 * env.noise * (L.km / 8)) * (e.fault === 'wet' ? 4 : 1); hum = 0.07 * env.interference * (L.km / 6); dly = 0.0003;
     } else { const q = e.q || 0; att1k = 1 + (1 - q) * 8; noise = 0.004 + (1 - q) * 0.05; dly = 0.05; }
     const gain = Math.pow(10, -att1k / 20), on = active(e);
     [g.dAtt, g.uAtt].forEach((n) => set(n.gain, gain)); [g.dLP, g.uLP].forEach((n) => set(n.frequency, fc));
@@ -220,7 +221,7 @@
     if (!d) return { k: 'need' };
     const c0 = d[0];
     if (c0 === '1') { if (d.length < 3) return { k: 'need' }; return SVC[d.slice(0, 3)] ? { k: 'svc', n: d.slice(0, 3) } : { k: 'bad' }; }
-    if (c0 === '2' || c0 === '9') { if (d.length < 4) return { k: 'need' }; const e = T.by[d.slice(0, 4)]; return e && e.kind === (c0 === '2' ? 'fixed' : 'mobile') ? { k: c0 === '2' ? 'loc' : 'mob', e } : { k: 'bad' }; }
+    if (c0 === '2' || c0 === '9') { if (d.length < 4) return { k: 'need' }; const nm = d.slice(0, 4), e = T.by[nm]; if (e && e.kind === (c0 === '2' ? 'fixed' : 'mobile')) return { k: c0 === '2' ? 'loc' : 'mob', e }; return c0 === '9' && T.sims.some((x) => x.num === nm) ? { k: 'off' } : { k: 'bad' }; }
     if (c0 === '0') { if (d.length >= 3 && d.slice(1, 3) !== '41') return { k: 'bad' }; if (d.length < 6) return { k: 'need' }; const p = T.pers[d.slice(0, 6)]; return p ? { k: 'trk', p } : { k: 'bad' }; }
     return { k: 'bad' };
   }
@@ -280,6 +281,7 @@
     if (!T.ex.alive) { setSt(a, 'dead', null); return; }
     if (r.k === 'bad') return intercept(a, 'شمارهٔ گرفته‌شده موجود نیست. لطفاً شماره را بررسی کنید.');
     if (r.k === 'svc') return startService(a, r.n);
+    if (r.k === 'off') return intercept(a, 'مشترک مورد نظر در دسترس نیست.');
     if (T.calls.length >= T.ex.jun) return congest(a, 'همهٔ مدارهای مرکز اشغال‌اند');
     const cx = ctx(), epoch = cx ? cx.currentTime + 0.12 : 0;
     if (r.k === 'trk') {
@@ -346,12 +348,15 @@
   T.mobileClear = function (e) { if (isMobile(e) && e.st === 'idle') e.entry = e.entry.slice(0, -1); };
   T.mobilePower = function (e, on) {
     if (!isMobile(e)) return; if (!on && e.st !== 'idle') T.hang(e);
-    e.on = !!on; e.cell = null; e.q = 0; if (on) reselect(e); log(e.num + (on ? ' روشن شد' : ' خاموش شد')); T.save();
+    e.on = !!on; e.cell = null; e.q = 0; { const sm = simOf(e); e.pinOk = !(sm && sm.pinOn); e.entry = ''; } if (on) reselect(e); log(e.num + (on ? ' روشن شد' : ' خاموش شد')); T.save();
   };
   T.mobileDial = function (e) {
     if (!isMobile(e) || !e.on || e.st !== 'idle' || !e.entry) return;
+    const ms = mobStatus(e); if (ms === 'pin') { T.enterPin(e, e.entry); return; }
+    if (ms !== 'ok') { e.note = MOBMSG[ms]; e.noteT = nowS(); return; }
     if (!e.cell) { log(e.num + ': بدون پوشش'); e.note = 'بدون پوشش'; e.noteT = nowS(); return; }
     if (!T.ex.alive) { e.note = 'مرکز قطع است'; e.noteT = nowS(); return; }
+    { const sm = simOf(e); if (sm && sm.credit >= 0 && sm.credit <= 0) { log(e.num + ': اعتبار تمام است'); e.dial = e.entry; announceEnd(e, 'اعتبار سیم‌کارت شما کافی نیست.'); return; } }
     if (!tchTake(e)) { log(e.num + ': کانال برج ' + e.cell + ' آزاد نبود'); e.dial = e.entry; announceEnd(e, 'شبکه مشغول است؛ بعداً تماس بگیرید.'); return; }
     e.dial = e.entry; setSt(e, 'dialing', null);
     const r = analyze(e.entry); route(e, r.k === 'need' ? { k: 'bad' } : r);
@@ -384,7 +389,7 @@
   };
   T.setGauge = function (e, g) { if (GAUGES[g]) { e.gauge = g; T.save(); } };
   T.move = function (e, x, y) { e.x = clamp(x, 0, 100); e.y = clamp(y, 0, 100); refreshLine(e); };
-  T.setEx = function (k, v) { T.ex[k] = v; if (k === 'trunkN') T.rt.trunk.N = v; T.save(); };
+  T.setEx = function (k, v) { if (k === 'ports') v = Math.max(v, T.eps.filter((e) => e.kind === 'fixed').length); T.ex[k] = v; if (k === 'trunkN') T.rt.trunk.N = v; T.save(); };
 
   // ================= متن وضعیت برای نمایشگر =================
   T.statusText = function (e) {
@@ -392,13 +397,14 @@
     if (isMobile(e)) {
       if (!e.on) return 'خاموش';
       if (e.note && nowS() - e.noteT < 3) return e.note;
+      if (e.st === 'idle') { const ms = mobStatus(e); if (ms !== 'ok') return MOBMSG[ms] + (ms === 'pin' && e.entry ? ' — ' + '•'.repeat(e.entry.length) : ''); }
       return { idle: e.cell ? 'آماده' + (e.entry ? ' — ' + e.entry : '') : 'بدون پوشش', dialing: 'در حال برقراری ' + e.dial, calling: 'در حال زنگ زدن… ' + pn, ringing: 'تماس ورودی: ' + (c && c.a ? c.a.num : ''), talk: 'مکالمه با ' + pn, busy: 'مشغول / پایان تماس', ann: 'اعلان شبکه', svc: 'سرویس ' + pn, reorder: 'شبکه مشغول' }[e.st] || e.st;
     }
     return { idle: 'گوشی روی دستگاه', dead: 'خط بی‌جریان؛ مرکز چیزی نمی‌شنود', dialtone: 'بوق آزاد — شماره بگیرید', dialing: 'ارقام: ' + e.dial, calling: 'بوق زنگ… ' + pn, ringing: 'زنگ می‌خورد ' + (c && c.a ? '— از ' + c.a.num : ''), talk: 'مکالمه با ' + pn, busy: 'بوق اشغال', reorder: 'بوق ازدحام / خطا', ann: 'اعلان مرکز', svc: 'سرویس ' + pn, howler: 'گوشی را بگذارید!' }[e.st] || e.st;
   };
 
   // ================= موبایل: ثبت‌نام و هندآور =================
-  const sigs = (e) => { const env = Object.assign({}, W.env, { rx: { x: e.x, y: e.y } }), n = W.isNight(); return W.cells.map((cl) => ({ cl, s: BZ.rf.strength(cl, env, n) })); };
+  const sigs = (e) => { const env = Object.assign({}, W.env, { rx: { x: e.x, y: e.y } }), n = W.isNight(); return W.cells.map((cl) => ({ cl, s: cl.off ? 0 : BZ.rf.strength(cl, env, n) })); };
   function switchCell(e, id) {
     const old = e.cell;
     if (e.tch && old !== id) {   // هندآور در حین تماس: کانال تازه لازم است
@@ -408,10 +414,10 @@
     e.cell = id; return true;
   }
   function reselect(e) {
-    if (!e.on) { e.cell = null; e.q = 0; return; }
+    if (!e.on || mobStatus(e) !== 'ok') { e.cell = null; e.q = 0; return; }
     const S = (e.S = sigs(e)), best = S.reduce((a, b) => (b.s > a.s ? b : a)), cur = S.find((x) => x.cl.id === e.cell);
-    if (!cur || cur.s < 0.12) { if (best.s >= 0.15) { if (switchCell(e, best.cl.id)) e.q = best.s; else e.q = cur ? cur.s : 0; } else { e.q = cur ? cur.s : 0; if (!e.tch) e.cell = null; } }
-    else if (best.cl.id !== cur.cl.id && best.s > cur.s + 0.08) { if (switchCell(e, best.cl.id)) e.q = best.s; else e.q = cur.s; }
+    if (!cur || cur.s < T.ex.lose) { if (best.s >= T.ex.att) { if (switchCell(e, best.cl.id)) e.q = best.s; else e.q = cur ? cur.s : 0; } else { e.q = cur ? cur.s : 0; if (!e.tch) e.cell = null; } }
+    else if (best.cl.id !== cur.cl.id && best.s > cur.s + T.ex.hom) { if (switchCell(e, best.cl.id)) e.q = best.s; else e.q = cur.s; }
     else e.q = cur.s;
   }
   T.reselect = reselect;
@@ -422,7 +428,7 @@
       const k = poisson((A / HOLD) * dtw); for (let i = 0; i < k; i++) { g.off++; if (g.bg + g.use >= g.N) g.blk++; else g.bg++; }
       const p = 1 - Math.exp(-dtw / HOLD); for (let i = g.bg; i > 0; i--) if (Math.random() < p) g.bg--;
     };
-    W.cells.forEach((cl) => { const g = T.rt.cells[cl.id]; g.A = cl.apk * pf; step(g, g.A); });
+    W.cells.forEach((cl) => { const g = T.rt.cells[cl.id]; if (!g) return; g.N = cl.tch; g.A = cl.off ? 0 : cl.apk * pf; step(g, g.A); });
     const tr = T.rt.trunk; tr.N = T.ex.trunkN; tr.A = tr.apk * pf; step(tr, tr.A);
   }
   function blackout() { T.calls.slice().forEach((c) => release(c, 'power', null)); T.eps.forEach((e) => { if (e.kind === 'fixed' && e.offhook) setSt(e, 'dead', null); else if (isMobile(e) && e.st !== 'idle') setSt(e, 'idle', null); if (e.st === 'ringing') { ringStop(e); setSt(e, 'idle', null); } }); T.regs.used = 0; T.eps.forEach((e) => { e.reg = false; }); log('قطع کامل مرکز: باتری تمام شد'); }
@@ -437,6 +443,10 @@
     const t = nowS(), dtw = dt * W.speed;
     powerStep(dtw); trafficStep(dtw);
     if (t - lastRe > 0.5) { lastRe = t; T.eps.forEach((e) => { if (isMobile(e)) { reselect(e); if (e.call && e.q < 0.1) { e.lowT = (e.lowT || 0) + 0.5; if (e.lowT > 3) { log('قطع تماس ' + e.num + ': سیگنال از دست رفت'); const c = e.call; e.lowT = 0; release(c, 'drop', null); } } else e.lowT = 0; } }); }
+    T.eps.forEach((e) => {   // اعتبار سیم‌کارت: فقط تماس خروجی موبایل هزینه دارد (دقیقه)
+      const sm = isMobile(e) && e.call && e.call.a === e && e.call.phase === 'talk' ? simOf(e) : null;
+      if (sm && sm.credit > 0) { sm.credit = Math.max(0, sm.credit - dt / 60); if (sm.credit <= 0) { log('اعتبار ' + sm.num + ' تمام شد'); release(e.call, 'credit', null); } }
+    });
     T.eps.forEach((e) => {
       const age = t - (e.stT || t);
       if (e.loop.length > 300) e.loop.splice(0, 150);
@@ -473,23 +483,148 @@
     });
   };
 
+  // ================= سیم‌کارت، ساخت و تنظیم شبکه =================
+  const MOBMSG = { nosim: 'سیم‌کارت وارد نشده', barred: 'سیم‌کارت غیرفعال/مسدود است', pin: 'PIN را بزنید و 📞 را فشار دهید', puk: 'سیم‌کارت قفل شد؛ PUK لازم است' };
+  const FIXED_RE = /^2\d{3}$/, MOB_RE = /^9\d{3}$/;
+  const FA = '۰۱۲۳۴۵۶۷۸۹', AR = '٠١٢٣٤٥٦٧٨٩';
+  const norm = (v) => String(v == null ? '' : v).replace(/[۰-۹]/g, (c) => FA.indexOf(c)).replace(/[٠-٩]/g, (c) => AR.indexOf(c)).replace(/\s+/g, '');
+  let quiet = false, custSeq = 0, simSeq = 0, cellSeq = 0;
+  T.quiet = (v) => { quiet = !!v; };
+  T.MOBMSG = MOBMSG; T.norm = norm;
+  function simOf(e) { return e && e.simId ? T.sims.find((x) => x.id === e.simId) || null : null; }
+  function mobStatus(e) { const s = simOf(e); if (!s) return 'nosim'; if (!s.active) return 'barred'; if (s.tries >= 3) return 'puk'; if (s.pinOn && !e.pinOk) return 'pin'; return 'ok'; }
+  T.simOf = simOf; T.mobStatus = mobStatus;
+  const mkSim = (o) => { const num = o.num; return Object.assign({ id: 's' + (++simSeq), num, imsi: '43211' + String(num).padStart(10, '0'), puk: String(10000000 + Math.floor(Math.random() * 89999999)), credit: -1, pinOn: false, pin: '', tries: 0, active: true, custom: false }, o); };
+  const mkEp = (d) => Object.assign({ st: 'idle', tone: null, dial: '', dialAt: 0, offhook: false, call: null, tok: 0, stT: nowS(), vol: 0.8, on: true, cell: null, q: 0, entry: '', loop: [], srcs: [], reg: false, pd: new PulseDec(), rot: null, ho: 0, extra: 0, fault: 'ok', pinOk: true, simId: null }, d);
+  function rebuildBy() {
+    Object.keys(T.by).forEach((k) => delete T.by[k]);
+    T.eps.forEach((e) => { if (e.kind === 'fixed') T.by[e.num] = e; else { const s = simOf(e); e.num = s ? s.num : '—'; if (s) T.by[s.num] = e; } });
+  }
+  T.rebuildBy = rebuildBy;
+  const fixedList = () => T.eps.filter((e) => e.kind === 'fixed');
+  const freeNum = (kind) => { for (let n = kind === 'fixed' ? 2204 : 9103; n < (kind === 'fixed' ? 3000 : 10000); n++) { const k = String(n); if (kind === 'fixed' ? !fixedList().some((e) => e.num === k) : !T.sims.some((x) => x.num === k)) return k; } return ''; };
+  T.freeNum = freeNum;
+  function numErr(self, num, kind) {
+    if (kind === 'fixed') { if (!FIXED_RE.test(num)) return 'شمارهٔ خط ثابت باید ۴ رقم و با ۲ شروع شود (مثل ۲۲۰۴)'; if (fixedList().some((e) => e !== self && e.num === num)) return 'این شماره قبلاً به خط دیگری داده شده'; }
+    else { if (!MOB_RE.test(num)) return 'شمارهٔ سیم‌کارت باید ۴ رقم و با ۹ شروع شود (مثل ۹۱۰۳)'; if (T.sims.some((x) => x !== self && x.num === num)) return 'این شماره قبلاً به سیم‌کارت دیگری داده شده'; }
+    return null;
+  }
+  const freePort = () => { const used = new Set(fixedList().map((e) => e.port)); for (let p = 1; p <= T.ex.ports; p++) if (!used.has(p)) return p; return 0; };
+  const place = (o) => { const ang = (o.ang != null ? o.ang : Math.random() * 360) * Math.PI / 180, km = clamp(o.dist != null ? +o.dist : 3, 0.3, 18); return { x: clamp(T.ex.x + km * Math.cos(ang), 1, 99), y: clamp(T.ex.y + km * Math.sin(ang), 1, 99) }; };
+  const VOICES = [[120, 1.1], [135, 1.05], [150, 1], [200, 0.95], [215, 0.93], [230, 0.9]];
+  T.addFixed = function (o) {
+    o = o || {}; const port = freePort(); if (!port) return { err: 'همهٔ پورت‌های خط مرکز پر است (ظرفیت پورت را زیاد کنید)' };
+    const num = norm(o.num) || freeNum('fixed'), err = numErr(null, num, 'fixed'); if (err) return { err };
+    const v = VOICES[Math.floor(Math.random() * VOICES.length)], p = place(o);
+    const e = mkEp({ id: 'f' + (++custSeq), num, name: String(o.name || '').trim().slice(0, 24) || 'خط ' + num, kind: 'fixed', type: o.type === 'rotary' ? 'rotary' : 'dtmf', x: p.x, y: p.y, gauge: GAUGES[o.gauge] ? o.gauge : '0.5', f0: v[0], vt: v[1], custom: true, port });
+    refreshLine(e); T.eps.push(e); rebuildBy(); log('گوشی ثابت تازه نصب شد: ' + num + ' (پورت ' + port + ')'); T.save(); return { e };
+  };
+  T.addMobile = function (o) {
+    o = o || {}; const v = VOICES[Math.floor(Math.random() * VOICES.length)], p = place(o);
+    let simId = o.simId || null; if (simId === 'new') { const r = T.addSim({}); if (r.err) return r; simId = r.sim.id; }
+    if (simId && !T.sims.some((x) => x.id === simId)) simId = null;
+    const e = mkEp({ id: 'g' + (++custSeq), num: '—', name: String(o.name || '').trim().slice(0, 24) || 'موبایل ' + (T.eps.filter((x) => x.kind === 'mobile').length + 1), kind: 'mobile', x: p.x, y: p.y, f0: v[0], vt: v[1], custom: true });
+    T.eps.push(e); if (simId) T.insertSim(e, simId); else rebuildBy(); log('موبایل تازه اضافه شد: ' + e.name); T.save(); return { e };
+  };
+  T.removeEp = function (e) {
+    if (!e.custom) return 'گوشی‌های پیش‌فرض حذف نمی‌شوند'; if (e.st !== 'idle' || e.offhook) T.hang(e);
+    if (e.call) release(e.call, 'hangup', e);
+    toneStop(e); ringStop(e); if (e.g) { try { e.g.dOut.gain.value = 0; e.g.nz.gain.value = 0; e.g.hum.gain.value = 0; e.g.spk.disconnect && e.g.spk.disconnect(); } catch (x) { /* ok */ } }
+    freeReg(e); T.eps.splice(T.eps.indexOf(e), 1); rebuildBy(); log('حذف شد: ' + e.name); T.save(); return null;
+  };
+  T.setNumber = function (e, v) {
+    const num = norm(v), err = numErr(e, num, 'fixed'); if (err) return err; if (e.kind !== 'fixed') return 'برای موبایل شمارهٔ سیم‌کارت را عوض کنید';
+    if (e.offhook || e.st !== 'idle') return 'اول گوشی را بگذارید'; if (e.num === num) return null;
+    log('شمارهٔ خط ' + e.num + ' ← ' + num); e.num = num; rebuildBy(); T.save(); return null;
+  };
+  T.setCable = function (e, patch) {
+    if (e.kind !== 'fixed') return; if (patch.gauge && GAUGES[patch.gauge]) e.gauge = patch.gauge;
+    if (patch.extra != null) e.extra = clamp(+patch.extra || 0, 0, 30); if (patch.fault && ['ok', 'cut', 'wet'].includes(patch.fault)) { if (patch.fault !== e.fault) log('کابل ' + e.num + ': ' + ({ ok: 'سالم شد', cut: 'قطع شد', wet: 'خیس شد' })[patch.fault]); e.fault = patch.fault; }
+    refreshLine(e); if (e.offhook && lineOf(e).I < I_MIN && e.st !== 'talk') setSt(e, 'dead', null); T.save();
+  };
+  // --- سیم‌کارت
+  T.addSim = function (o) {
+    o = o || {}; const num = norm(o.num) || freeNum('mob'), err = numErr(null, num, 'mob'); if (err) return { err };
+    const pin = norm(o.pin); if (pin && !/^\d{4,8}$/.test(pin)) return { err: 'PIN باید ۴ تا ۸ رقم باشد' };
+    const s = mkSim({ num, credit: o.credit != null ? +o.credit : 30, pinOn: !!pin, pin, custom: true }); T.sims.push(s); log('سیم‌کارت تازه صادر شد: ' + num); T.save(); return { sim: s };
+  };
+  T.setSim = function (id, patch) {
+    const s = T.sims.find((x) => x.id === id); if (!s) return 'سیم‌کارت پیدا نشد';
+    if (patch.num != null) { const num = norm(patch.num), err = numErr(s, num, 'mob'); if (err) return err; if (s.num !== num) { log('شمارهٔ سیم‌کارت ' + s.num + ' ← ' + num); s.num = num; s.imsi = '43211' + num.padStart(10, '0'); } }
+    if (patch.pin != null) { const pin = norm(patch.pin); if (pin && !/^\d{4,8}$/.test(pin)) return 'PIN باید ۴ تا ۸ رقم باشد'; s.pin = pin; if (!pin) s.pinOn = false; }
+    if (patch.pinOn != null) { if (patch.pinOn && !s.pin) return 'اول یک PIN ۴ تا ۸ رقمی بنویسید'; s.pinOn = !!patch.pinOn; }
+    if (patch.credit != null) s.credit = patch.credit < 0 ? -1 : clamp(+patch.credit, 0, 600);
+    if (patch.active != null) { s.active = !!patch.active; if (!s.active) T.eps.forEach((e) => { if (e.simId === s.id && e.st !== 'idle') T.hang(e); }); }
+    rebuildBy(); T.eps.forEach((e) => { if (isMobile(e)) reselect(e); }); T.save(); return null;
+  };
+  T.removeSim = function (id) {
+    const s = T.sims.find((x) => x.id === id); if (!s) return 'سیم‌کارت پیدا نشد'; if (!s.custom) return 'سیم‌کارت‌های پیش‌فرض حذف نمی‌شوند';
+    if (T.eps.some((e) => e.simId === id)) return 'اول سیم‌کارت را از گوشی دربیاورید'; T.sims.splice(T.sims.indexOf(s), 1); rebuildBy(); T.save(); return null;
+  };
+  T.insertSim = function (e, simId) {
+    if (!isMobile(e)) return 'فقط موبایل سیم‌کارت دارد'; const s = simId ? T.sims.find((x) => x.id === simId) : null; if (simId && !s) return 'سیم‌کارت پیدا نشد';
+    if (e.st !== 'idle') T.hang(e);
+    if (s) T.eps.forEach((o) => { if (o !== e && o.simId === s.id) { if (o.st !== 'idle') T.hang(o); o.simId = null; o.cell = null; o.q = 0; } });
+    e.simId = s ? s.id : null; e.pinOk = !(s && s.pinOn); e.entry = ''; e.cell = null; e.q = 0; rebuildBy(); reselect(e);
+    log(s ? 'سیم‌کارت ' + s.num + ' در ' + e.name + ' گذاشته شد' : 'سیم‌کارت از ' + e.name + ' درآمد'); T.save(); return null;
+  };
+  T.enterPin = function (e, pin) {
+    const s = simOf(e); if (!s || mobStatus(e) !== 'pin') return false; pin = norm(pin); e.entry = '';
+    if (pin === s.pin) { e.pinOk = true; s.tries = 0; log(e.num + ': PIN درست'); reselect(e); return true; }
+    s.tries++; e.note = s.tries >= 3 ? 'PIN سه بار اشتباه: سیم‌کارت قفل شد (PUK)' : 'PIN اشتباه (' + s.tries + ' از ۳)'; e.noteT = nowS(); log(e.num + ': PIN اشتباه'); T.save(); return false;
+  };
+  T.unblock = function (id, puk) { const s = T.sims.find((x) => x.id === id); if (!s) return 'سیم‌کارت پیدا نشد'; if (norm(puk) !== s.puk) return 'PUK اشتباه است'; s.tries = 0; log('سیم‌کارت ' + s.num + ' با PUK باز شد'); T.save(); return null; };
+  // --- برج
+  const CELL_F = (c) => ({ name: String(c.name || 'برج').slice(0, 20), power: clamp(+c.power || 0.5, 0.05, 2), tch: clamp(Math.round(+c.tch || 6), 2, 16), apk: clamp(+c.apk || 0, 0, 10), off: !!c.off, x: clamp(+c.x || 50, 1, 99), y: clamp(+c.y || 50, 1, 99) });
+  const initCellRt = (cl) => { const A = cl.apk * T.profile(W.hour()); T.rt.cells[cl.id] = { bg: Math.min(cl.tch, poisson(A)), use: 0, off: 0, blk: 0, N: cl.tch, apk: cl.apk, A }; };
+  T.addCell = function (o) {
+    o = o || {}; const p = place(o); const cl = { id: 'bt' + (++cellSeq), band: 'CELL', freq: 900, custom: true }; Object.assign(cl, CELL_F({ name: o.name || 'برج ' + (W.cells.length + 1), power: o.power, tch: o.tch, apk: o.apk != null ? o.apk : 1, x: p.x, y: p.y }));
+    W.cells.push(cl); initCellRt(cl); T.eps.forEach((e) => { if (isMobile(e)) reselect(e); }); log('برج تازه نصب شد: ' + cl.name); T.save(); return { cl };
+  };
+  T.setCell = function (id, patch) {
+    const cl = W.cells.find((c) => c.id === id); if (!cl) return; Object.assign(cl, CELL_F(Object.assign({}, cl, patch)));
+    const rt = T.rt.cells[id]; if (rt) { rt.N = cl.tch; rt.apk = cl.apk; rt.bg = Math.min(rt.bg, cl.tch); }
+    T.eps.forEach((e) => { if (isMobile(e)) reselect(e); }); T.save();
+  };
+  T.moveCell = function (cl, x, y) { cl.x = clamp(x, 1, 99); cl.y = clamp(y, 1, 99); T.eps.forEach((e) => { if (isMobile(e)) reselect(e); }); };
+  T.removeCell = function (id) {
+    const cl = W.cells.find((c) => c.id === id); if (!cl) return 'برج پیدا نشد'; if (!cl.custom) return 'برج‌های پیش‌فرض حذف نمی‌شوند (می‌توانید خاموششان کنید)';
+    T.eps.forEach((e) => { if (isMobile(e) && e.call && (e.tch === id || e.cell === id)) release(e.call, 'drop', null); });
+    W.cells.splice(W.cells.indexOf(cl), 1); delete T.rt.cells[id]; T.eps.forEach((e) => { if (isMobile(e) && e.cell === id) { e.cell = null; } if (isMobile(e)) reselect(e); }); log('برج حذف شد: ' + cl.name); T.save(); return null;
+  };
+  T.coverageR = function (cl) { if (cl.off) return 0; let r = 0; const env = W.env, n = W.isNight(); for (let d = 0.5; d < 45; d += 0.25) { if (BZ.rf.strength(cl, Object.assign({}, env, { rx: { x: cl.x + d, y: cl.y } }), n) >= 0.25) r = d; else if (d > r + 3) break; } return r; };
+
   // ================= ذخیره / راه‌اندازی =================
   T.save = function () {
-    const pos = {}, gauge = {}; T.eps.forEach((e) => { pos[e.id] = [e.x, e.y]; if (e.kind === 'fixed') gauge[e.id] = e.gauge; });
-    const ex = T.ex; BZ.store.set('tel', { pos, gauge, on: { m1: T.by['9101'].on, m2: T.by['9102'].on }, ex: { medium: ex.medium, ec: ex.ec, load: ex.load, svcProg: ex.svcProg, pps: ex.pps, trunkN: ex.trunkN, mains: ex.mains } });
+    if (quiet) return;
+    const pos = {}, gauge = {}, on = {}, fx = {}, simOfMap = {}; T.eps.forEach((e) => { pos[e.id] = [e.x, e.y]; if (e.kind === 'fixed') { gauge[e.id] = e.gauge; fx[e.id] = { num: e.num, extra: e.extra || 0, fault: e.fault || 'ok', port: e.port }; } else { on[e.id] = e.on; simOfMap[e.id] = e.simId; } });
+    const cellCfg = {}, customCells = []; W.cells.forEach((cl) => { const c = CELL_F(cl); if (cl.custom) customCells.push(Object.assign({ id: cl.id }, c)); else cellCfg[cl.id] = c; });
+    const custom = T.eps.filter((e) => e.custom).map((e) => ({ id: e.id, kind: e.kind, type: e.type, name: e.name, f0: e.f0, vt: e.vt, gauge: e.gauge }));
+    const ex = T.ex; BZ.store.set('tel', { pos, gauge, on, fx, simOf: simOfMap, sims: T.sims, custom, cellCfg, customCells, ex: { medium: ex.medium, ec: ex.ec, load: ex.load, svcProg: ex.svcProg, pps: ex.pps, trunkN: ex.trunkN, mains: ex.mains, ports: ex.ports, att: ex.att, lose: ex.lose, hom: ex.hom } });
   };
   T.init = function () {
     const sv = BZ.store.get('tel', {}) || {};
-    DEF.forEach((d) => {
-      const e = Object.assign({ st: 'idle', tone: null, dial: '', dialAt: 0, offhook: false, call: null, tok: 0, stT: nowS(), vol: 0.8, on: true, cell: null, q: 0, entry: '', loop: [], srcs: [], reg: false, pd: new PulseDec(), rot: null, ho: 0 }, d);
+    Object.assign(T.ex, sv.ex || {});
+    const seqOf = (id) => +(String(id).replace(/\D/g, '')) || 0;
+    const cc = sv.cellCfg || {}; W.cells.forEach((cl) => { if (cc[cl.id]) Object.assign(cl, CELL_F(Object.assign({}, cl, cc[cl.id]))); });
+    (sv.customCells || []).forEach((c) => { if (!W.cells.some((x) => x.id === c.id)) { W.cells.push(Object.assign({ id: c.id, band: 'CELL', freq: 900, custom: true }, CELL_F(c))); cellSeq = Math.max(cellSeq, seqOf(c.id)); } });
+    T.sims = (sv.sims && sv.sims.length ? sv.sims : [{ num: '9101' }, { num: '9102' }].map((o, i) => mkSim(Object.assign({ id: 's' + (i + 1) }, o)))).map((x) => mkSim(Object.assign({}, x)));
+    T.sims.forEach((x) => { simSeq = Math.max(simSeq, seqOf(x.id)); });
+    const simMap = sv.simOf || { m1: 's1', m2: 's2' };
+    const defs = DEF.concat((sv.custom || []).map((c) => Object.assign({ x: 50, y: 50 }, c, { custom: true }))); defs.forEach((d) => { if (d.custom) custSeq = Math.max(custSeq, seqOf(d.id)); });
+    defs.forEach((d) => {
+      const e = mkEp(d), fx = (sv.fx || {})[d.id] || {};
       if (sv.pos && sv.pos[d.id]) { e.x = sv.pos[d.id][0]; e.y = sv.pos[d.id][1]; }
       if (sv.gauge && sv.gauge[d.id] && GAUGES[sv.gauge[d.id]]) e.gauge = sv.gauge[d.id];
-      if (e.kind === 'mobile' && sv.on && sv.on[d.id] != null) e.on = !!sv.on[d.id];
-      refreshLine(e); T.eps.push(e); T.by[e.num] = e;
+      if (e.kind === 'fixed') { if (FIXED_RE.test(fx.num || '') && !T.eps.some((o) => o.kind === 'fixed' && o.num === fx.num)) e.num = fx.num; e.extra = +fx.extra || 0; e.fault = ['cut', 'wet'].includes(fx.fault) ? fx.fault : 'ok'; e.port = fx.port || 0; }
+      else { if (sv.on && sv.on[d.id] != null) e.on = !!sv.on[d.id]; e.simId = d.id in simMap ? simMap[d.id] : null; if (e.simId && !T.sims.some((x) => x.id === e.simId)) e.simId = null; e.pinOk = !(simOf(e) && simOf(e).pinOn); }
+      T.eps.push(e);
     });
+    T.eps.forEach((e) => { if (e.kind === 'fixed') { if (!e.port || fixedList().some((o) => o !== e && o.port === e.port)) e.port = 0; } });
+    T.ex.ports = Math.max(T.ex.ports, fixedList().length); T.eps.forEach((e) => { if (e.kind === 'fixed' && !e.port) e.port = freePort(); refreshLine(e); });
+    rebuildBy();
     Object.keys(PERS).forEach((k) => { T.pers['041' + k] = Object.assign({ num: '041' + k }, PERS[k]); });
-    Object.assign(T.ex, sv.ex || {});
-    W.cells.forEach((cl) => { const A = cl.apk * T.profile(W.hour()); T.rt.cells[cl.id] = { bg: Math.min(cl.tch, poisson(A)), use: 0, off: 0, blk: 0, N: cl.tch, apk: cl.apk, A }; });
+    W.cells.forEach(initCellRt);
     T.rt.trunk.bg = Math.min(T.ex.trunkN, poisson(1.8 * T.profile(W.hour()))); T.rt.trunk.N = T.ex.trunkN;
     T.eps.forEach((e) => { if (isMobile(e)) reselect(e); });
   };
@@ -509,5 +644,38 @@
     ['مخابرات: طرح شماره‌گیری (۱۰۰ سرویس، ۲۲۰۱ محلی، ۹۱۰۱ موبایل، ۰۴۱۵۰۱ بین‌شهری، ۷ نامعتبر)', () => { const k = (d) => analyze(d).k; const r = [k('100'), k('2201'), k('9101'), k('041501'), k('7'), k('22'), k('0')]; return [r.join() === 'svc,loc,mob,trk,bad,need,need', r.join()]; }],
     ['مخابرات: برج موبایل: قدرت سیگنال با فاصله کم می‌شود و بیرون برد صفر است', () => { const cl = W.cells[0], at = (d) => BZ.rf.strength(cl, Object.assign({}, W.env, { rx: { x: cl.x + d, y: cl.y } }), false), a = at(1), b = at(6), c = at(40); return [a > b && b > c && c === 0, a.toFixed(2) + ' > ' + b.toFixed(2) + ' > ' + c.toFixed(2)]; }],
     ['مخابرات: الگوی ترافیک شب (۲۰:۰۰) پرتر از ظهر زود (۰۴:۰۰)', () => { const a = T.profile(20), b = T.profile(4); return [a > 0.9 && b < 0.2, a.toFixed(2) + ' / ' + b.toFixed(2)]; }],
+    ['مخابرات: گوشی ثابت جدید با شمارهٔ یکتا؛ شمارهٔ تکراری/نامعتبر رد می‌شود', () => {
+      T.quiet(true); try {
+        const a = T.addFixed({ num: '2290', type: 'rotary' }), dup = T.addFixed({ num: '2290' }), bad = T.addFixed({ num: '1234' });
+        const ok1 = a.e && T.by['2290'] === a.e && analyze('2290').k === 'loc', ok2 = !!dup.err && !!bad.err, ren = a.e ? T.setNumber(a.e, '۲۲۹۱') : 'x';
+        const ok3 = ren === null && T.by['2291'] === a.e && !T.by['2290']; if (a.e) T.removeEp(a.e); const ok4 = analyze('2291').k === 'bad';
+        return [ok1 && ok2 && ok3 && ok4, [ok1, ok2, ok3, ok4].join()];
+      } finally { T.quiet(false); }
+    }],
+    ['مخابرات: ظرفیت پورت‌های مرکز (MDF) پر شود، گوشی تازه نصب نمی‌شود', () => {
+      T.quiet(true); const old = T.ex.ports; try { T.ex.ports = T.eps.filter((e) => e.kind === 'fixed').length; const r = T.addFixed({}); T.ex.ports = old; const r2 = T.addFixed({}); if (r2.e) T.removeEp(r2.e); return [!!r.err && !!r2.e, (r.err ? 'پر' : 'جا') + ' / ' + (r2.e ? 'نصب' : 'رد')]; } finally { T.ex.ports = old; T.quiet(false); }
+    }],
+    ['مخابرات: خرابی کابل (قطع ⇒ ۰mA؛ رطوبت ⇒ جریان کمتر)', () => { const e = { km: 5, gauge: '0.4' }, a = lineOf(e).I, c = lineOf(Object.assign({ fault: 'cut' }, e)).I, w = lineOf(Object.assign({ fault: 'wet' }, e)).I; return [c === 0 && w < a && w > 0, a.toFixed(1) + ' / ' + w.toFixed(1) + ' / ' + c]; }],
+    ['مخابرات: سیم‌کارت PIN: ۳ اشتباه ⇒ قفل؛ PUK باز می‌کند؛ PIN درست ⇒ ثبت‌نام', () => {
+      T.quiet(true); let m = null, sid = ''; try {
+        const r = T.addMobile({ simId: 'new', dist: 1, ang: 0 }); m = r.e; const s = T.simOf(m); sid = s.id; T.setSim(s.id, { pin: '1234', pinOn: true }); T.mobilePower(m, false); T.mobilePower(m, true);
+        const a = T.mobStatus(m); T.enterPin(m, '0000'); T.enterPin(m, '1111'); T.enterPin(m, '2222'); const b = T.mobStatus(m), bad = T.unblock(s.id, '1'), good = T.unblock(s.id, s.puk), c = T.mobStatus(m);
+        T.enterPin(m, '1234'); const d = T.mobStatus(m);
+        return [a === 'pin' && b === 'puk' && !!bad && good === null && c === 'pin' && d === 'ok', [a, b, c, d].join()];
+      } finally { if (m) { T.removeEp(m); T.removeSim(sid); } T.quiet(false); }
+    }],
+    ['مخابرات: سیم‌کارت غیرفعال یا درنیامده ⇒ بدون پوشش؛ شماره‌اش «در دسترس نیست»', () => {
+      T.quiet(true); let m = null, sid = ''; try {
+        const r = T.addMobile({ simId: 'new', dist: 0.8, ang: 0 }); m = r.e; const s = T.simOf(m); sid = s.id; const num = s.num;
+        const a = T.mobStatus(m) === 'ok' && !!m.cell; T.setSim(s.id, { active: false }); const b = T.mobStatus(m) === 'barred' && !m.cell; T.setSim(s.id, { active: true }); T.insertSim(m, null);
+        const c = analyze(num).k === 'off', d = T.mobStatus(m) === 'nosim'; return [a && b && c && d, [a, b, c, d].join()];
+      } finally { if (m) { T.removeEp(m); T.removeSim(sid); } T.quiet(false); }
+    }],
+    ['مخابرات: برج: توان بیشتر ⇒ برد بیشتر؛ برج خاموش ⇒ برد صفر؛ برج تازه قابل حذف', () => {
+      T.quiet(true); let id = ''; try {
+        const r = T.addCell({ power: 0.1, dist: 10, ang: 90 }); id = r.cl.id; const r1 = T.coverageR(r.cl); T.setCell(id, { power: 1.5 }); const r2 = T.coverageR(r.cl); T.setCell(id, { off: true }); const r3 = T.coverageR(r.cl);
+        const del = T.removeCell(id); id = ''; return [r2 > r1 && r3 === 0 && del === null && !W.cells.some((c) => c.id === r.cl.id), r1.toFixed(1) + ' < ' + r2.toFixed(1) + ' km'];
+      } finally { if (id) T.removeCell(id); T.quiet(false); }
+    }],
   ]);
 })();
