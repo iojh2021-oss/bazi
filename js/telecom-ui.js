@@ -66,7 +66,7 @@
       let pad;
       if (e.type === 'rotary') {
         const cv = BZ.cv(260, 260, 'rotary'), g = cv.getContext('2d');
-    cv.addEventListener('pointerdown', (ev) => { const [x, y] = toW(ev); let best = null, bd = 22 / VS; T.eps.forEach((e) => { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } }); W.cells.forEach((cl) => { const d = Math.hypot(cl.x - x, cl.y - y); if (d < bd) { bd = d; best = cl; } }); if (best) { drag = best; cv.setPointerCapture(ev.pointerId); } });
+        cv.addEventListener('pointerdown', (ev) => { audioOn(); if (!e.offhook) { BZ.toast('اول گوشی را بردارید'); return; } const d = rotaryHit(e, ev, cv); if (d >= 0) T.dialRotary(e, d); });
         pad = h('div', null, cv, h('p', { class: 'note' }, 'روی سوراخ هر رقم بزنید؛ قرص تا گیره می‌چرخد و با گاورنر ۱۰ پالس بر ثانیه برمی‌گردد و حلقه را قطع/وصل می‌کند (هر رقم = همان تعداد پالس).'));
         paintX = () => drawRotary(g, e);
       } else {
