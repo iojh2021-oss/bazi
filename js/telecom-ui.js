@@ -60,6 +60,8 @@
     const talk = h('div', null, h('div', { class: 'r-ctrl' }, inp, BZ.btn('🗣 بگو', () => say(inp.value), 'go')), h('div', { class: 'presets' }, ['سلام', 'صدای من را می‌شنوید؟', 'خداحافظ'].map((t) => BZ.btn(t, () => say(t), 'sm'))), tr);
     const vol = BZ.slider({ label: 'صدای گوشی', min: 0.2, max: 1.2, step: 0.05, value: e.vol, fmt: (v) => Math.round(v * 100) + '٪', onInput: (v) => { e.vol = v; } });
     const body = h('div', { class: 'tp-body' });
+    const vsel = BZ.ntts ? BZ.select(BZ.ntts.voiceOptions(), e.nv || '', (v) => T.setVoice(e, v)) : null, vst = h('span', { class: 'lbl' });
+    const vrow = vsel ? h('div', null, h('div', { class: 'r-ctrl' }, h('span', { class: 'lbl' }, '🧠 صدای گوینده'), vsel, BZ.btn('🔊 پیش‌شنود', () => { audioOn(); vst.textContent = 'در حال ساخت صدا…'; T.preview(e, 'سلام، این صدای من روی خط تلفن است.').then(() => { vst.textContent = ''; }); }, 'sm')), vst) : h('span');
     let paintX = () => {};
     if (fixed) {
       const hook = h('button', { class: 'btn big tp-hook', type: 'button', onclick: () => { audioOn(); e.offhook ? T.hang(e) : T.lift(e); } });
@@ -73,7 +75,7 @@
         pad = h('div', { class: 'tp-keys' }, T.KEYS.map((k) => h('button', { class: 'btn tp-key' + (/[0-9]/.test(k) ? '' : ' x'), type: 'button', onclick: () => { audioOn(); T.press(e, k); } }, k)));
       }
       const gsel = BZ.seg(Object.keys(T.GAUGES).map((k) => ({ v: k, t: k + ' mm' })), e.gauge, (v) => { T.setGauge(e, v); }), li = h('div', { class: 'tp-line' });
-      body.append(lcd, h('div', { class: 'r-ctrl' }, hook), pad, talk, vol, h('div', { class: 'r-ctrl' }, h('span', { class: 'lbl' }, 'ضخامت سیم'), gsel), li);
+      body.append(lcd, h('div', { class: 'r-ctrl' }, hook), pad, talk, vol, vrow, h('div', { class: 'r-ctrl' }, h('span', { class: 'lbl' }, 'ضخامت سیم'), gsel), li);
       const oldP = paintX;
       paintX = (now) => {
         oldP(now); hook.textContent = ring(e) ? '☎ جواب دادن (زنگ می‌خورد)' : e.offhook ? '📞 گذاشتن گوشی' : '☎ برداشتن گوشی';
@@ -85,7 +87,7 @@
       const simL = h('div', { class: 'tp-line' }), bars = h('span', { class: 'tp-bars' }, [1, 2, 3, 4, 5].map((i) => h('i', { style: { height: 3 + i * 2 + 'px' } }))), net = h('span', { class: 'lbl' }), ent = h('div', { class: 'tp-ent' });
       const keys = h('div', { class: 'tp-keys m' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✱'].map((k) => h('button', { class: 'btn tp-key', type: 'button', onclick: () => { audioOn(); if (k === '⌫') T.mobileClear(e); else if (k !== '✱') T.press(e, k); } }, k)));
       const pw = BZ.toggle('⏻ روشن', e.on, (v) => { audioOn(); T.mobilePower(e, v); }), call = BZ.btn('📞 تماس', () => { audioOn(); T.mobileDial(e); }, 'go'), ans = BZ.btn('✅ جواب', () => { audioOn(); T.answer(e); }, 'go'), end = BZ.btn('⏹ قطع / رد', () => T.hang(e), 'rec');
-      body.append(h('div', { class: 'r-ctrl' }, pw, bars, net), lcd, ent, simL, keys, h('div', { class: 'r-ctrl' }, call, ans, end), talk, vol);
+      body.append(h('div', { class: 'r-ctrl' }, pw, bars, net), lcd, ent, simL, keys, h('div', { class: 'r-ctrl' }, call, ans, end), talk, vol, vrow);
       paintX = () => {
         const I = T.info(e); bars.childNodes.forEach((b, i) => b.classList.toggle('on', e.on && i < I.bars)); pw.set(e.on);
         net.textContent = e.on ? (e.cell ? (W.cells.find((c) => c.id === e.cell) || {}).name + ' • ' + I.dBm + ' dBm' + (e.ho ? ' • هندآور ' + e.ho : '') : 'بدون پوشش') : '';
@@ -102,6 +104,7 @@
     return {
       el: card,
       paint(now) {
+        if (vsel && document.activeElement !== vsel && vsel.value !== (e.nv || '')) vsel.value = e.nv || '';
         numEl.textContent = e.num + (fixed && e.port ? ' • پورت ' + e.port : ''); nameEl.textContent = e.name;
         const s = T.statusText(e); sumSt.textContent = s; led.set(ring(e) ? Math.floor(now / 300) % 2 === 0 : inCall(e));
         if (!card.open) return; lcd.textContent = s;
@@ -137,6 +140,16 @@
     const progs = Object.keys(W.programs).map((k) => ({ v: k, t: W.programs[k].name || k })), psel = BZ.select(progs, progs.some((p) => p.v === ex.svcProg) ? ex.svcProg : progs[0].v, (v) => T.setEx('svcProg', v));
     const sl = (label, min, max, step, key, fmt) => BZ.slider({ label, min, max, step, value: ex[key], fmt, onInput: (v) => T.setEx(key, v) });
     const peak = BZ.btn('⏰ پرش به ساعت شلوغی (۲۰:۰۰)', () => { W.time = 20 * 3600; BZ.toast('ساعت جهان ۲۰:۰۰'); }), reset = BZ.btn('ریست آمار', () => { Object.values(T.rt.cells).concat([T.rt.trunk]).forEach((g) => { g.off = 0; g.blk = 0; }); });
+    const nvSt = h('div', { class: 'tp-line' }), vopts = BZ.ntts ? BZ.ntts.voiceOptions() : [];
+    const pv = (who, text) => () => { audioOn(); nvSt.textContent = 'در حال ساخت صدا…'; T.preview(who, text); };
+    const vs = (who, cur) => BZ.select(vopts, cur || '', (v) => T.setVoice(who, v));
+    const nvSection = BZ.ntts ? section('🧠 صدای عصبی (Piper)', 'گوینده‌ها را از صدای عصبی بارگذاری‌شده انتخاب کنید؛ گفتار به‌جای صدای داخلی ساخته می‌شود و از همان خط تلفن (فیلتر ۳۰۰ تا ۳۴۰۰ هرتز، تضعیف، نویز) رد می‌شود. بار اول بارگذاری مدل حدود ۱۵ ثانیه و ساخت هر جمله چند ثانیه است؛ «پیش‌ساخت» جمله‌های ثابت را از قبل می‌سازد تا تماس‌ها بی‌تأخیر شوند. در حالت‌های بدون مدل یا خطا، خودکار صدای داخلی جایگزین می‌شود.',
+      h('div', { class: 'r-ctrl' }, h('span', { class: 'lbl' }, 'اعلان‌ها و سرویس‌های مرکز'), vs('ex', ex.nv), BZ.btn('🔊', pv('ex', 'شمارهٔ گرفته‌شده موجود نیست. لطفاً شماره را بررسی کنید.'), 'sm')),
+      h('div', { class: 'r-ctrl' }, h('span', { class: 'lbl' }, 'علی (۰۴۱۵۰۱)'), vs('041501', T.pers['041501'].nv), BZ.btn('🔊', pv('041501', 'بله؟ بفرمایید.'), 'sm')),
+      h('div', { class: 'r-ctrl' }, h('span', { class: 'lbl' }, 'مینا (۰۴۱۵۰۲)'), vs('041502', T.pers['041502'].nv), BZ.btn('🔊', pv('041502', 'بله؟ بفرمایید.'), 'sm')),
+      h('div', { class: 'r-ctrl' }, h('span', { class: 'lbl' }, 'همهٔ گوشی‌ها'), BZ.select(vopts, '', (v) => T.setVoiceAll(v))),
+      h('div', { class: 'r-ctrl' }, BZ.btn('🧠 بارگذاری و پیش‌ساخت جمله‌ها', () => { audioOn(); T.warm(); }, 'go')), nvSt,
+      h('p', { class: 'note' }, 'برای هر گوشی جداگانه هم در کارت همان گوشی (تب «گوشی‌ها») صدا انتخاب می‌شود. متن را در کادر «بگو» بنویسید تا با صدای انتخاب‌شده در مکالمه پخش شود.')) : h('span');
     const el = h('div', null,
       section('تغذیه و ظرفیت', 'مرکز با باتری ۴۸ ولت (−۴۸V) کار می‌کند و جریان حلقهٔ همهٔ خط‌ها از آن تأمین می‌شود. با قطع برق شهر فقط باتری می‌ماند و با سرعت زمان جهان تخلیه می‌شود؛ ته باتری کل مرکز خاموش می‌شود.', h('div', { class: 'etable' }, mSoc, mLoad, mRegs, mJun, mTrunk), h('div', { class: 'r-ctrl' }, mains), st, tinfo),
       section('برج‌های موبایل', 'هر برج کانال مکالمهٔ محدود دارد. تماس‌های پس‌زمینهٔ جمعیت (فرایند پواسون با میانگین ۹۰ ثانیه) کانال‌ها را اشغال می‌کنند؛ در ساعت شلوغی (۲۰:۰۰) برج‌ها پر می‌شوند و تماس رد می‌شود. مسدودی نظری از فرمول ارلانگ B.', cellHost, h('div', { class: 'r-ctrl' }, peak, reset)),
@@ -145,11 +158,12 @@
         h('p', { class: 'note' }, 'ماهواره: تأخیر ≈ ۲۷۰ms یک‌طرفه؛ بدون حذف‌کنندهٔ پژواک صدای خودتان با تأخیر بیش از نیم‌ثانیه برمی‌گردد.'),
         h('div', { class: 'sl-grid' }, sl('فشار ترافیک شبکه', 0, 3, 0.1, 'load', (v) => '×' + v.toFixed(1)), sl('سرعت قرص (پالس بر ثانیه)', 4, 20, 1, 'pps', (v) => v + ' pps'), sl('مدار بین‌شهری', 1, 6, 1, 'trunkN', (v) => v + ' مدار')),
         h('div', { class: 'r-ctrl' }, h('span', { class: 'lbl' }, 'برنامهٔ خط ۱۰۲ (رادیو تلفنی)'), psel),
-        h('p', { class: 'note' }, 'سرعت قرص را به زیر ۵ یا بالای ۱۵ ببرید و با گوشی قرصی شماره بگیرید: پالس‌گیر مرکز قطع‌های خارج از ۲۰ تا ۱۳۰ میلی‌ثانیه را نمی‌پذیرد و رقم گم می‌شود.')));
+        h('p', { class: 'note' }, 'سرعت قرص را به زیر ۵ یا بالای ۱۵ ببرید و با گوشی قرصی شماره بگیرید: پالس‌گیر مرکز قطع‌های خارج از ۲۰ تا ۱۳۰ میلی‌ثانیه را نمی‌پذیرد و رقم گم می‌شود.')), nvSection);
     return {
       el,
       paint() {
         syncCells();
+        if (BZ.ntts) { const N = T.nv; nvSt.textContent = (N.warm ? 'پیش‌ساخت ' + N.warm.i + ' از ' + N.warm.n + ' • ' : '') + (N.busy ? 'در حال ساخت صدا (' + N.busy + ') • ' : '') + 'موتور: ' + BZ.ntts.diagState() + (N.err ? ' • خطا: ' + N.err : ''); }
         mSoc.set(pct(ex.soc) + (ex.mains ? ' (شارژ)' : ' (تخلیه)'), ex.soc, ex.soc < 0.25 ? 'var(--red)' : 'var(--grn)'); mLoad.set(ex.loadA.toFixed(2) + ' A', ex.loadA / 6, 'var(--amb)');
         mRegs.set(T.regs.used + ' / ' + ex.regs, T.regs.used / ex.regs); mJun.set(T.calls.length + ' / ' + ex.jun, T.calls.length / ex.jun);
         const tr = T.rt.trunk; mTrunk.set(tr.bg + '+' + tr.use + ' / ' + tr.N, (tr.bg + tr.use) / tr.N, tr.bg + tr.use >= tr.N ? 'var(--red)' : 'var(--amb)');

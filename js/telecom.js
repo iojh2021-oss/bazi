@@ -7,6 +7,7 @@
    • مرکز: باتری ۴۸ ولت، ثبت‌کنندهٔ ارقام، ژانکتورها، دستهٔ بین‌شهری با تأخیر کابل/مایکروویو/ماهواره، بوق‌های ۴۲۵ هرتز.
    • موبایل: برج‌ها با همان مدل انتشار اتر (باند CELL)، ثبت‌نام، هندآور با هیسترزیس، کانال‌های محدود، ترافیک پس‌زمینه و فرمول ارلانگ B.
    • ساخت و تنظیم: گوشی/موبایل/سیم‌کارت (PIN، PUK، اعتبار)/برج جدید، شماره‌گذاری یکتا، پورت‌های خط مرکز (MDF)، کابل اضافه و خرابی کابل (قطع، رطوبت).
+   • صدای عصبی (Piper): هر گوشی، اعلان‌های مرکز و شخصیت‌های بین‌شهری می‌توانند با صدای عصبی بارگذاری‌شده حرف بزنند؛ گفتار از همان مسیر خط (تضعیف، فیلتر ۳۰۰–۳۴۰۰، نویز) می‌گذرد.
    • صدا: مسیر بالا/پایین هر گوشی (باند ۳۰۰–۳۴۰۰ هرتز، تضعیف خط، همهمه، تأخیر، پژواک هیبرید، قطع‌شدگی موبایل) روی Web Audio. */
 (function () {
   'use strict';
@@ -42,7 +43,7 @@
 
   const T = (BZ.tel = {
     TONES, KEYS, SVC, PERS, GAUGES, MEDIA, DTMF_L, DTMF_H, I_MIN,
-    ex: { x: 50, y: 52, name: 'مرکز مخابرات', mains: true, soc: 1, alive: true, regs: 3, jun: 4, trunkN: 3, medium: 'cable', ec: true, load: 1, svcProg: 'persian1', pps: 10, loadA: 2, ports: 12, att: 0.15, lose: 0.12, hom: 0.08 },
+    ex: { x: 50, y: 52, name: 'مرکز مخابرات', mains: true, soc: 1, alive: true, regs: 3, jun: 4, trunkN: 3, medium: 'cable', ec: true, load: 1, svcProg: 'persian1', pps: 10, loadA: 2, ports: 12, att: 0.15, lose: 0.12, hom: 0.08, nv: '' },
     eps: [], sims: [], by: {}, calls: [], cdr: [], log: [], rt: { cells: {}, trunk: { bg: 0, use: 0, off: 0, blk: 0, N: 3, apk: 1.8 } }, regs: { used: 0 }, dtmf: null, pers: {}, seq: 0,
   });
 
@@ -198,10 +199,28 @@
   const speakDur = (text) => { try { return BZ.speech.plan(text, 1).dur; } catch (x) { return text.length * 0.08; } };
   function playBuf(c, buf, bus, gain) { const s = c.createBufferSource(), gn = c.createGain(); s.buffer = buf; gn.gain.value = gain; s.connect(gn); gn.connect(bus); s.start(c.currentTime + 0.03); s.onended = () => { try { gn.disconnect(); } catch (x) { /* ok */ } }; return s; }
   function stopSrcs(e) { (e.srcs || []).forEach((s) => { try { s.stop(); } catch (x) { /* ok */ } }); e.srcs = []; }
-  // پخش یک جمله از «مرکز» روی خط گوشی e (اعلان‌ها). مدت جمله را برمی‌گرداند.
-  function exSay(e, text) {
-    const d = speakDur(text), c = ctx(); if (c && ensureEp(e)) { (e.srcs = e.srcs || []).push(playBuf(c, voiceBuf(c, { f0: 200, vt: 1 }, text), e.g.svc, 0.85)); }
-    return d;
+  // ---------- گفتار: صدای داخلی (فرمانتی) یا عصبی (Piper) ----------
+  // speak(who, text, play(buf), alive(), cb(dur)): cb هنگام شروع پخش با مدت واقعی صدا صدا زده می‌شود (برای عصبی: پس از ساخته‌شدن).
+  const NV = (T.nv = { busy: 0, err: '', warm: null });
+  const wantNeural = (who) => !!(who && who.nv && BZ.ntts && BZ.ntts.synth);
+  T.wantNeural = wantNeural;
+  function neuralBuf(c, who, text) {
+    NV.busy++;
+    const to = new Promise((_, rej) => setTimeout(() => rej(new Error('زمان ساخت صدای عصبی تمام شد')), 60000));
+    return Promise.race([BZ.ntts.synth(text, { speed: 1, f0: who.f0 || 150, nv: who.nv }), to]).then((r) => { const ab = c.createBuffer(1, r.pcm.length, r.sr); if (ab.copyToChannel) ab.copyToChannel(r.pcm, 0); else ab.getChannelData(0).set(r.pcm); NV.err = ''; return ab; }).finally(() => { NV.busy--; });
+  }
+  function speak(who, text, play, alive, cb) {
+    const c = ctx(), est = speakDur(text);
+    const fm = () => { if (!alive()) return; if (c) { try { play(voiceBuf(c, who, text)); } catch (x) { /* ok */ } } if (cb) cb(est); };
+    if (!c || !wantNeural(who)) { fm(); return est; }
+    neuralBuf(c, who, text).then((ab) => { if (!alive()) return; play(ab); if (cb) cb(ab.duration); }).catch((x) => { NV.err = String((x && x.message) || x); log('صدای عصبی خطا داد؛ صدای داخلی جایگزین شد: ' + NV.err); fm(); });
+    return est;
+  }
+  T.speak = speak;
+  // پخش یک جمله از «مرکز» روی خط گوشی e (اعلان‌ها). cb(مدت) هنگام شروع پخش.
+  function exSay(e, text, cb, alive) {
+    const k = e.tok, ok = alive || (() => e.tok === k);
+    return speak({ f0: 200, vt: 1, nv: T.ex.nv }, text, (buf) => { if (ensureEp(e)) (e.srcs = e.srcs || []).push(playBuf(ctx(), buf, e.g.svc, 0.85)); }, ok, cb);
   }
 
   // ================= حالت و مسیریابی =================
@@ -258,11 +277,11 @@
     freeReg(a); log('ازدحام: ' + text);
     if (isMobile(a)) return announceEnd(a, text); setSt(a, 'reorder', 'reorder');
   }
-  function announceEnd(e, text) { tchFree(e); setSt(e, 'ann', null); const d = exSay(e, text); after(e, d * 1000 + 500, () => setSt(e, 'idle', null)); }
+  function announceEnd(e, text) { tchFree(e); setSt(e, 'ann', null); exSay(e, text, (d) => after(e, d * 1000 + 500, () => setSt(e, 'idle', null))); }
   function intercept(a, text) {
     freeReg(a); log('اعلان مرکز برای ' + a.num + ': ' + text);
     if (isMobile(a)) return announceEnd(a, text);
-    setSt(a, 'ann', null); const d = exSay(a, text); after(a, d * 1000 + 500, () => setSt(a, 'reorder', 'reorder'));
+    setSt(a, 'ann', null); exSay(a, text, (d) => after(a, d * 1000 + 500, () => setSt(a, 'reorder', 'reorder')));
   }
   function startService(a, n) {
     freeReg(a);
@@ -270,9 +289,10 @@
     const c = newCall('svc', a, null); c.svc = n; c.phase = 'talk'; c.ans = performance.now(); a.call = c; setSt(a, 'svc', n === '104' ? 'mw' : null);
     log(a.num + ' ← سرویس ' + n);
     const cx = ctx();
-    const loop = (fn) => { const run = () => { if (c.done || a.call !== c) return; const d = fn(); setTimeout(run, d * 1000 + 3500); }; setTimeout(run, 400); };
-    if (n === '100') loop(() => { const h = Math.floor(W.hour()), m = Math.floor((W.time / 60) % 60); return exSay(a, m === 0 ? 'ساعت ' + faNum(h) + ' است.' : 'ساعت ' + faNum(h) + ' و ' + faNum(m) + ' دقیقه است.'); });
-    else if (n === '101') loop(() => { const e = W.env; return exSay(a, 'گزارش اتر. نویز جوی ' + faNum(e.noise * 100) + ' درصد، تداخل صنعتی ' + faNum(e.interference * 100) + ' درصد، چندمسیری ' + faNum(e.multipath * 100) + ' درصد. ' + (W.isNight() ? 'شب است.' : 'روز است.')); });
+    const alive = () => !c.done && a.call === c;
+    const loop = (fn) => { const run = () => { if (!alive()) return; fn((d) => setTimeout(run, d * 1000 + 3500)); }; setTimeout(run, 400); };
+    if (n === '100') loop((cb) => { const h = Math.floor(W.hour()), m = Math.floor((W.time / 60) % 60); exSay(a, m === 0 ? 'ساعت ' + faNum(h) + ' است.' : 'ساعت ' + faNum(h) + ' و ' + faNum(m) + ' دقیقه است.', cb, alive); });
+    else if (n === '101') loop((cb) => { const e = W.env; exSay(a, 'گزارش اتر. نویز جوی ' + faNum(e.noise * 100) + ' درصد، تداخل صنعتی ' + faNum(e.interference * 100) + ' درصد، چندمسیری ' + faNum(e.multipath * 100) + ' درصد. ' + (W.isNight() ? 'شب است.' : 'روز است.'), cb, alive); });
     else if (n === '102' && cx && ensureEp(a)) { try { c.player = BZ.makePlayer(cx, W.program(T.ex.svcProg), a.g.svc, { t0: W.time, quality: () => 1, tag: 'tel' }); } catch (x) { log('خطا در رادیو تلفنی: ' + x.message); } }
     else if (n === '103' && cx && ensureEp(a)) { const dl = cx.createDelay(2); dl.delayTime.value = 1.2; a.g.uOut.connect(dl); dl.connect(a.g.dIn); c.nodes = [dl]; }
   }
@@ -286,7 +306,7 @@
     const cx = ctx(), epoch = cx ? cx.currentTime + 0.12 : 0;
     if (r.k === 'trk') {
       if (!trunkTake()) return congest(a, 'دستهٔ بین‌شهری پر است');
-      const c = newCall('trk', a, null); c.trunk = true; c.pers = { num: r.p.num, name: r.p.name, f0: r.p.f0, vt: r.p.vt }; c.persona = { ansAt: nowS() + 3 + Math.random() * 5, n: 0, last: 0, replyAt: 0, prompts: 0, bye: false };
+      const c = newCall('trk', a, null); c.trunk = true; c.pers = { num: r.p.num, name: r.p.name, f0: r.p.f0, vt: r.p.vt, nv: r.p.nv || '' }; c.persona = { ansAt: nowS() + 3 + Math.random() * 5, n: 0, last: 0, replyAt: 0, prompts: 0, bye: false };
       a.call = c; setSt(a, 'calling', 'ringback', epoch); log(a.num + ' ← ' + r.p.num + ' (بین‌شهری)'); return;
     }
     const b = r.e;
@@ -308,9 +328,13 @@
     setTimeout(() => { if (!c.done) personaSay(c, 'بله؟ بفرمایید.'); }, 500); log(c.pers.name + ' جواب داد');
   }
   function personaSay(c, text) {
-    const a = c.a, cx = ctx(), d = speakDur(text); c.persona.speakUntil = nowS() + d; c.persona.last = nowS() + d; c.tr.push({ who: c.pers.name, text });
-    if (cx && ensureEp(a)) { const dl = cx.createDelay(1); dl.delayTime.value = 0.002 + MEDIA[T.ex.medium]; dl.connect(a.g.dIn); const s = playBuf(cx, voiceBuf(cx, c.pers, text), dl, 0.85); c.srcs.push(s); setTimeout(() => { try { dl.disconnect(); } catch (x) { /* ok */ } }, d * 1000 + 800); }
-    return d;
+    const a = c.a, cx = ctx(), p = c.persona, est = speakDur(text); c.tr.push({ who: c.pers.name, text });
+    p.speakUntil = nowS() + est + (wantNeural(c.pers) ? 40 : 0); p.last = nowS() + est;   // تا ساخته‌شدن صدای عصبی، تماس را قطع نکن
+    speak(c.pers, text, (buf) => {
+      if (!cx || !ensureEp(a)) return; const dl = cx.createDelay(1); dl.delayTime.value = 0.002 + MEDIA[T.ex.medium]; dl.connect(a.g.dIn);
+      c.srcs.push(playBuf(cx, buf, dl, 0.85)); setTimeout(() => { try { dl.disconnect(); } catch (x) { /* ok */ } }, buf.duration * 1000 + 800);
+    }, () => !c.done, (d) => { p.speakUntil = nowS() + d; p.last = nowS() + d; });
+    return est;
   }
 
   // ================= کنش‌های کاربر =================
@@ -382,9 +406,9 @@
   T.say = function (e, text) {
     text = String(text || '').trim().slice(0, 120); if (!text) return false;
     const c = e.call; if (!c || c.done || (e.st !== 'talk' && !(e.st === 'svc' && c.svc === '103'))) return false;
-    c.tr.push({ who: e.name, text }); const cx = ctx();
-    if (cx && ensureEp(e)) (e.srcs = e.srcs || []).push(playBuf(cx, voiceBuf(cx, e, text), e.g.uIn, 0.8));
-    if (c.persona) c.persona.replyAt = nowS() + speakDur(text) + 1.2 + Math.random();
+    c.tr.push({ who: e.name, text }); const cx = ctx(), est = speakDur(text), neural = wantNeural(e);
+    if (c.persona) c.persona.replyAt = nowS() + (neural ? 60 : est) + 1.2 + Math.random();   // پاسخ شخصیت پس از پایان حرف شما
+    if (cx && ensureEp(e)) speak(e, text, (buf) => { (e.srcs = e.srcs || []).push(playBuf(cx, buf, e.g.uIn, 0.8)); }, () => e.call === c && !c.done, (d) => { if (c.persona) c.persona.replyAt = nowS() + d + 1.2 + Math.random(); });
     return true;
   };
   T.setGauge = function (e, g) { if (GAUGES[g]) { e.gauge = g; T.save(); } };
@@ -594,13 +618,35 @@
   };
   T.coverageR = function (cl) { if (cl.off) return 0; let r = 0; const env = W.env, n = W.isNight(); for (let d = 0.5; d < 45; d += 0.25) { if (BZ.rf.strength(cl, Object.assign({}, env, { rx: { x: cl.x + d, y: cl.y } }), n) >= 0.25) r = d; else if (d > r + 3) break; } return r; };
 
+  // ---------- انتخاب صدا، پیش‌ساخت، پیش‌شنود ----------
+  const EXTXT = ['شمارهٔ گرفته‌شده موجود نیست. لطفاً شماره را بررسی کنید.', 'مشترک مورد نظر در دسترس نیست.', 'شبکهٔ موبایل شلوغ است؛ مشترک در دسترس نیست.', 'شبکه مشغول است؛ بعداً تماس بگیرید.', 'اعتبار سیم‌کارت شما کافی نیست.', 'همهٔ مدارهای مرکز اشغال‌اند', 'دستهٔ بین‌شهری پر است'];
+  const PTXT = ['بله؟ بفرمایید.', 'الو؟ صدایم را می‌شنوید؟', 'انگار صدایی نیست. خداحافظ.', 'خب، فعلاً خداحافظ.'].concat(REPLIES);
+  T.setVoice = function (who, v) {
+    v = v || ''; if (who === 'ex') T.ex.nv = v; else if (typeof who === 'string') { if (T.pers[who]) T.pers[who].nv = v; } else who.nv = v;
+    T.save(); if (v) T.warm();
+  };
+  T.setVoiceAll = function (v) { T.eps.forEach((e) => { e.nv = v || ''; }); T.save(); if (v) T.warm(); };
+  // بارگذاری مدل‌ها و ساخت پیشاپیش جمله‌های ثابت (اعلان‌های مرکز، جمله‌های شخصیت‌ها) تا تماس‌ها بی‌تأخیر باشند
+  T.warm = function (cb) {
+    if (!BZ.ntts || !BZ.ntts.synth) return Promise.resolve(false); if (NV.warm) return NV.warm.p;
+    const jobs = [], seen = new Set(), add = (who, texts) => { if (!wantNeural(who)) return; texts.forEach((t) => { const k = who.nv + '|' + Math.round(who.f0 || 150) + '|' + t; if (!seen.has(k)) { seen.add(k); jobs.push([who, t]); } }); };
+    add({ f0: 200, nv: T.ex.nv }, EXTXT); Object.keys(T.pers).forEach((k) => add(T.pers[k], PTXT)); T.eps.forEach((e) => add(e, ['سلام']));
+    const st = (NV.warm = { i: 0, n: jobs.length });
+    st.p = (async () => { try { for (const [w, t] of jobs) { await BZ.ntts.synth(t, { speed: 1, f0: w.f0 || 150, nv: w.nv }); st.i++; if (cb) cb(st.i, st.n); } NV.err = ''; return true; } catch (x) { NV.err = String((x && x.message) || x); return false; } finally { NV.warm = null; } })();
+    return st.p;
+  };
+  T.preview = function (who, text) {
+    BZ.audio.init(); const c = ctx(); if (!c) return Promise.resolve(false); const w = who === 'ex' ? { f0: 200, vt: 1, nv: T.ex.nv } : typeof who === 'string' ? T.pers[who] : who;
+    return new Promise((res) => speak(w, text, (buf) => { const src = c.createBufferSource(), g = c.createGain(); src.buffer = buf; g.gain.value = 0.9; src.connect(g); g.connect(BZ.audio.master); src.start(); }, () => true, () => res(true)));
+  };
+
   // ================= ذخیره / راه‌اندازی =================
   T.save = function () {
     if (quiet) return;
-    const pos = {}, gauge = {}, on = {}, fx = {}, simOfMap = {}; T.eps.forEach((e) => { pos[e.id] = [e.x, e.y]; if (e.kind === 'fixed') { gauge[e.id] = e.gauge; fx[e.id] = { num: e.num, extra: e.extra || 0, fault: e.fault || 'ok', port: e.port }; } else { on[e.id] = e.on; simOfMap[e.id] = e.simId; } });
+    const pos = {}, gauge = {}, on = {}, fx = {}, simOfMap = {}, nv = {}, persNv = {}; T.eps.forEach((e) => { if (e.nv) nv[e.id] = e.nv; }); Object.keys(T.pers).forEach((k) => { if (T.pers[k].nv) persNv[k] = T.pers[k].nv; }); T.eps.forEach((e) => { pos[e.id] = [e.x, e.y]; if (e.kind === 'fixed') { gauge[e.id] = e.gauge; fx[e.id] = { num: e.num, extra: e.extra || 0, fault: e.fault || 'ok', port: e.port }; } else { on[e.id] = e.on; simOfMap[e.id] = e.simId; } });
     const cellCfg = {}, customCells = []; W.cells.forEach((cl) => { const c = CELL_F(cl); if (cl.custom) customCells.push(Object.assign({ id: cl.id }, c)); else cellCfg[cl.id] = c; });
     const custom = T.eps.filter((e) => e.custom).map((e) => ({ id: e.id, kind: e.kind, type: e.type, name: e.name, f0: e.f0, vt: e.vt, gauge: e.gauge }));
-    const ex = T.ex; BZ.store.set('tel', { pos, gauge, on, fx, simOf: simOfMap, sims: T.sims, custom, cellCfg, customCells, ex: { medium: ex.medium, ec: ex.ec, load: ex.load, svcProg: ex.svcProg, pps: ex.pps, trunkN: ex.trunkN, mains: ex.mains, ports: ex.ports, att: ex.att, lose: ex.lose, hom: ex.hom } });
+    const ex = T.ex; BZ.store.set('tel', { pos, gauge, on, fx, nv, persNv, simOf: simOfMap, sims: T.sims, custom, cellCfg, customCells, ex: { medium: ex.medium, ec: ex.ec, load: ex.load, svcProg: ex.svcProg, pps: ex.pps, trunkN: ex.trunkN, mains: ex.mains, ports: ex.ports, att: ex.att, lose: ex.lose, hom: ex.hom, nv: ex.nv || '' } });
   };
   T.init = function () {
     const sv = BZ.store.get('tel', {}) || {};
@@ -618,15 +664,16 @@
       if (sv.gauge && sv.gauge[d.id] && GAUGES[sv.gauge[d.id]]) e.gauge = sv.gauge[d.id];
       if (e.kind === 'fixed') { if (FIXED_RE.test(fx.num || '') && !T.eps.some((o) => o.kind === 'fixed' && o.num === fx.num)) e.num = fx.num; e.extra = +fx.extra || 0; e.fault = ['cut', 'wet'].includes(fx.fault) ? fx.fault : 'ok'; e.port = fx.port || 0; }
       else { if (sv.on && sv.on[d.id] != null) e.on = !!sv.on[d.id]; e.simId = d.id in simMap ? simMap[d.id] : null; if (e.simId && !T.sims.some((x) => x.id === e.simId)) e.simId = null; e.pinOk = !(simOf(e) && simOf(e).pinOn); }
-      T.eps.push(e);
+      e.nv = ((sv.nv || {})[d.id]) || ''; T.eps.push(e);
     });
     T.eps.forEach((e) => { if (e.kind === 'fixed') { if (!e.port || fixedList().some((o) => o !== e && o.port === e.port)) e.port = 0; } });
     T.ex.ports = Math.max(T.ex.ports, fixedList().length); T.eps.forEach((e) => { if (e.kind === 'fixed' && !e.port) e.port = freePort(); refreshLine(e); });
     rebuildBy();
-    Object.keys(PERS).forEach((k) => { T.pers['041' + k] = Object.assign({ num: '041' + k }, PERS[k]); });
+    Object.keys(PERS).forEach((k) => { T.pers['041' + k] = Object.assign({ num: '041' + k, nv: ((sv.persNv || {})['041' + k]) || '' }, PERS[k]); });
     W.cells.forEach(initCellRt);
     T.rt.trunk.bg = Math.min(T.ex.trunkN, poisson(1.8 * T.profile(W.hour()))); T.rt.trunk.N = T.ex.trunkN;
     T.eps.forEach((e) => { if (isMobile(e)) reselect(e); });
+    if (T.ex.nv || T.eps.some((e) => e.nv) || Object.keys(T.pers).some((k) => T.pers[k].nv)) setTimeout(() => { try { T.warm(); } catch (x) { /* ok */ } }, 5000);
   };
   T.init();
 
