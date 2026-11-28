@@ -13,7 +13,7 @@
   const card = (title, concept, ...kids) => h('section', { class: 'exp' }, h('h3', null, title), h('p', { class: 'note' }, concept), ...kids);
   const ctx2 = (c) => c.getContext('2d');
   const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-  const BCOL = { AM: '#e8b130', FM: '#37c27a', SW: '#a77bff', TV: '#ff5d8f' };
+  const BCOL = { AM: '#e8b130', FM: '#37c27a', SW: '#a77bff', TV: '#ff5d8f', CELL: '#4fd1ff' };
 
   // ================= ۱) محیط اتر =================
   function etherExp() {
@@ -25,13 +25,13 @@
     cv.addEventListener('pointerdown', (e) => { dragging = true; cv.setPointerCapture(e.pointerId); W.env.rx = toMap(e); });
     cv.addEventListener('pointermove', (e) => { if (dragging) W.env.rx = toMap(e); });
     cv.addEventListener('pointerup', () => { dragging = false; W.save(); });
-    const srcs = () => (filter === 'TV' ? W.channels.map((c) => Object.assign({ freq: c.number }, c, { band: 'TV' })) : W.stations.filter((s) => s.band === filter));
+    const srcs = () => (filter === 'TV' ? W.channels.map((c) => Object.assign({ freq: c.number }, c, { band: 'TV' })) : filter === 'CELL' ? W.cells : W.stations.filter((s) => s.band === filter));
     function rangeOf(s) { // شعاعی که قدرت سیگنال هنوز ≥ ۰٫۲۵ است
       const fl = BZ.rf.noiseFloor(s.band, W.env), night = W.isNight(); let r = 0;
       for (let d = 1; d <= 140; d++) { if ((BZ.rf.txdB(s) - BZ.rf.pathLoss(s, d, night) - fl) / 30 >= 0.25) r = d; else if (d > r + 3) break; }
       return r;
     }
-    const filt = BZ.seg([{ v: 'AM', t: 'AM' }, { v: 'FM', t: 'FM' }, { v: 'SW', t: 'SW' }, { v: 'TV', t: 'تلویزیون' }], filter, (v) => { filter = v; cache = ''; });
+    const filt = BZ.seg([{ v: 'AM', t: 'AM' }, { v: 'FM', t: 'FM' }, { v: 'SW', t: 'SW' }, { v: 'TV', t: 'تلویزیون' }, { v: 'CELL', t: 'موبایل' }], filter, (v) => { filter = v; cache = ''; });
     const daySeg = BZ.seg([{ v: 'auto', t: 'خودکار' }, { v: 'day', t: 'روز' }, { v: 'night', t: 'شب' }], W.env.dayMode, (v) => { W.env.dayMode = v; W.save(); });
     const spd = BZ.seg([{ v: 1, t: '1×' }, { v: 5, t: '5×' }, { v: 30, t: '30×' }, { v: 120, t: '120×' }], W.speed, (v) => { W.speed = v; W.save(); });
     const mk = (label, key) => BZ.slider({ label, min: 0, max: 1, step: 0.01, value: W.env[key], fmt: (v) => Math.round(v * 100) + '%', onInput: (v) => { W.env[key] = v; cache = ''; W.save(); } });
@@ -41,7 +41,7 @@
       const night = W.isNight(), rows = srcs().map((s) => ({ n: s.name, s: +BZ.rf.strength(s, W.env, night).toFixed(2) })).sort((a, b) => b.s - a.s).slice(0, 6);
       BZ.notebook.add('محیط اتر — ' + filter, { rx: W.env.rx, night, noise: W.env.noise, top: rows });
     });
-    const el = card('محیط اتر (جهان مجازی)', 'گیرنده را روی نقشه بکشید. فاصله، توان فرستنده، نویز جوی، روز/شب و تداخل، قدرت همهٔ سیگنال‌ها را عوض می‌کند — همین مدل، رادیو، تلویزیون و ویدئو را تغذیه می‌کند. شب، موج AM و SW دورتر می‌رسد.',
+    const el = card('محیط اتر (جهان مجازی)', 'گیرنده را روی نقشه بکشید. فاصله، توان فرستنده، نویز جوی، روز/شب و تداخل، قدرت همهٔ سیگنال‌ها را عوض می‌کند — همین مدل، رادیو، تلویزیون و ویدئو را تغذیه می‌کند. شب، موج AM و SW دورتر می‌رسد. برج‌های موبایل (۹۰۰ مگاهرتز) هم همین‌جا دیده می‌شوند و تب «مخابرات» از همین مدل برای پوشش و هندآور استفاده می‌کند.',
       h('div', { class: 'r-ctrl' }, filt, daySeg, spd), cv, clockEl,
       h('div', { class: 'sl-grid' }, mk('نویز جوی', 'noise'), mk('تداخل صنعتی', 'interference'), mk('چندمسیری (ارواح تلویزیون)', 'multipath'), tSl),
       h('div', { class: 'r-ctrl' }, h('span', { class: 'lbl' }, 'استاندارد تلویزیون:'), stdSeg, log), table);

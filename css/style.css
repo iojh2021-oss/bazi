@@ -80,3 +80,19 @@ main{max-width:820px;margin:0 auto;padding:12px}
 .cast-card,.line-card{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;background:rgba(255,255,255,.02)}
 .vfine summary{cursor:pointer;font-size:12px;opacity:.8;margin:4px 0}
 .pico{font-size:20px}.vwrap{display:inline-flex;align-items:center;gap:4px}
+
+/* ---- مخابرات ---- */
+.telcab{background:linear-gradient(135deg,#2b3a2f,#18221b 60%,#233126);color:#e1ecd9}
+.tp-card{background:rgba(0,0,0,.28);border:1px solid #000a;border-radius:14px;padding:8px 10px;margin:10px 0}
+.tp-card>summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none;padding:4px 0}.tp-card>summary::-webkit-details-marker{display:none}
+.tp-num{color:var(--amb);font-size:13px;direction:ltr}.tp-st{margin-inline-start:auto;font-size:12px;color:#9fb59a;text-align:end}
+.tp-lcd{background:#07120b;color:#7dff9d;border:2px solid #000;border-radius:8px;padding:8px 10px;min-height:22px;text-shadow:0 0 6px #2bd46b88;font-size:14px;margin:8px 0}
+.tp-ent{background:#07120b;color:#7dff9d;border:2px solid #000;border-radius:8px;padding:6px 10px;direction:ltr;text-align:center;font:600 20px/1.4 monospace;letter-spacing:2px;min-height:30px;margin:6px 0}.tp-ent.dim{opacity:.4;font-size:14px;letter-spacing:0}
+.tp-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:300px;margin:8px auto;direction:ltr}.tp-keys.m{grid-template-columns:repeat(3,1fr);max-width:240px}
+.tp-key{font-size:18px;padding:11px 0;text-align:center}.tp-key.x{opacity:.45}
+.rotary{display:block;width:260px;max-width:100%;height:auto;margin:6px auto;touch-action:manipulation;cursor:pointer;background:none;border:0}
+.tp-hook{width:100%}.tp-tr{font-size:12px;color:#b6c8b0;min-height:18px;white-space:pre-line;margin:6px 0}
+.tp-bars{display:inline-flex;gap:2px;align-items:flex-end;height:16px}.tp-bars i{width:5px;background:#1d2b21;border-radius:1px}.tp-bars i.on{background:#6bff9a}
+.tp-line{font-size:12px;color:#aab9a6;background:rgba(0,0,0,.25);border-radius:8px;padding:6px 8px;margin:6px 0;line-height:1.7}.tp-line.bad{color:#ff9d8f}
+.tp-plan{font-size:12px;color:#c3d3bf;background:rgba(0,0,0,.25);border-radius:8px;padding:8px 10px;line-height:1.8}.tp-say{flex:1 1 160px}
+.tp-log{font:11px/1.7 monospace;color:#b6c8b0;white-space:pre-wrap;direction:rtl;max-height:260px;overflow:auto}

@@ -61,13 +61,23 @@
     C('ch41', 41, 'هواشناسی', 60, 80, 55, 'weather1'),
   ];
 
+  // برج‌های موبایل (سلولی، ۹۰۰ مگاهرتز): توان kW، موقعیت روی نقشهٔ ۱۰۰×۱۰۰ کیلومتر، tch = تعداد کانال مکالمهٔ برج
+  const CELL = (id, name, power, x, y, tch, apk) => ({ id, name, band: 'CELL', freq: 900, power, x, y, tch, apk });
+  const BUILTIN_CELLS = [
+    CELL('bts1', 'برج الف', 0.5, 46, 47, 6, 3.4),
+    CELL('bts2', 'برج ب', 0.5, 55, 55, 6, 2.6),
+    CELL('bts3', 'برج ج', 0.5, 62, 46, 6, 1.6),
+    CELL('bts4', 'برج د', 0.5, 41, 58, 6, 1.2),
+  ];
+
   // ---------- مدل انتشار ----------
   const rf = (BZ.rf = {
-    noiseFloor(band, env) { return (band === 'AM' ? 12 : band === 'SW' ? 14 : 10) + 30 * env.noise; },
+    noiseFloor(band, env) { return band === 'CELL' ? 8 + 12 * env.noise : (band === 'AM' ? 12 : band === 'SW' ? 14 : 10) + 30 * env.noise; },
     txdB(src) { return 10 * Math.log10(src.power * 1000) + 20; },
     dist(src, env) { return Math.max(0.5, Math.hypot(src.x - env.rx.x, src.y - env.rx.y)); },
     pathLoss(src, d, night) {
       const b = src.band;
+      if (b === 'CELL') return 20 * Math.log10(d) + 0.5 * d + 6; // ۹۰۰ مگاهرتز: دید مستقیم + تضعیف جوی/ساختمان‌ها (روز و شب فرقی ندارد)
       if (b === 'AM') { let L = 20 * Math.log10(d) + 0.2 * d; if (night) L -= Math.min(12, d / 4); return L; } // شب: موج آسمانی
       if (b === 'SW') { const opt = night ? 6 : 16; return 20 * Math.log10(d) + 0.1 * d + Math.abs(src.freq - opt) * 1.1 - 2; }
       return 20 * Math.log10(d) + 0.35 * d; // FM / VHF / UHF: دید مستقیم
@@ -98,7 +108,7 @@
     time: 19.5 * 3600, // ساعت جهان به ثانیه (۱۹:۳۰ روز اول)
     speed: 1,
     env: { noise: 0.3, interference: 0.15, multipath: 0.2, standard: 'PAL', dayMode: 'auto', rx: { x: 50, y: 50 } },
-    programs: {}, stations: [], channels: [],
+    programs: {}, stations: [], channels: [], cells: BUILTIN_CELLS,
     custom: { programs: [], stations: [], channels: [] },
     hour() { return (W.time / 3600) % 24; },
     isNight() {

@@ -42,6 +42,7 @@
         h('li', null, 'ویدئو: نوار خام بگذارید، کانال را انتخاب و ضبط کنید؛ سپس تلویزیون را روی AV بگذارید و پخش کنید.'),
         h('li', null, 'هایفای: منبع را TV یا VCR بگذارید تا صدای آن‌ها از آمپلی‌فایر پخش شود.'),
         h('li', null, 'استودیو: عروسک و گیاه بسازید، نمایش یا «زندگی» کارگردانی کنید و روی کانال ۱۴ به بعد یا رادیو پخش کنید؛ سرور پخش داخل همین برنامه اجرا می‌شود.'),
+        h('li', null, 'مخابرات: با گوشی قرصی یا دکمه‌ای شماره بگیرید (۲۲۰۱ تا ۲۲۰۳، موبایل ۹۱۰۱/۹۱۰۲، سرویس‌های ۱۰۰ تا ۱۰۴، بین‌شهری ۰۴۱۵۰۱)؛ سیم، برج و ترافیک همان اتر را می‌شنوند.'),
         h('li', null, 'آزمایشگاه: محیط اتر را تغییر دهید، برنامه بسازید و اکوسیستم را آزمون کنید.')));
     const root = h('div', { class: 'home' },
       cabinet('wood', 'اتاق آزمایش', 'چهار دستگاه یک اکوسیستم', h('div', { class: 'tiles' }, mk('radio', '📻', 'رادیو', 'radio'), mk('tv', '📺', 'تلویزیون', 'tv'), mk('vcr', '📼', 'ویدئو', 'vcr'), mk('hifi', '🎛', 'هایفای', 'hifi'))),
@@ -64,6 +65,7 @@
   views.vcr = { build: () => cabinet('vcrcab', 'ویدئوی نواری', 'ضبط • پخش • زمان‌بندی • ردیابی', BZ.vcrPanel(BZ.vcr)) };
   views.hifi = { build: () => cabinet('hifi', 'هایفای استریو', 'تیونر • CD • گرامافون • آمپلی‌فایر', BZ.hifiPanel(BZ.hifi)) };
   views.pyramid = { build: () => cabinet('wood', 'هرم ۵۳', 'آینه • نور • شتاب ثابت • ربات سخنگو', BZ.pyramidPanel()) };
+  views.tel = { build: () => cabinet('telcab', 'مخابرات و تلفن', 'مرکز • سیم مسی • قرص و دکمه • موبایل و برج', BZ.telPanel()) };
   views.worlds = { build: () => cabinet('tvcab', 'جهان‌های تو در تو', 'آینه = تلویزیون • پیکسل • گرانش • رادیو', BZ.worldsPanel()) };
   views.lab = { build: () => BZ.labPanel() };
   views.diag = { build: () => cabinet('wood', 'عیب‌یابی', 'هنگ‌ها • خطاها • زمان‌بندی • گزارش', BZ.diagPanel()) };
@@ -80,7 +82,7 @@
   }
   BZ.show = show;
 
-  [['home', '🏠', 'اتاق'], ['radio', '📻', 'رادیو'], ['tv', '📺', 'تلویزیون'], ['vcr', '📼', 'ویدئو'], ['hifi', '🎛', 'هایفای'], ['studio', '🎬', 'استودیو'], ['pyramid', '🪞', 'هرم'], ['worlds', '🌀', 'جهان‌ها'], ['lab', '🧪', 'آزمایشگاه'], ['voice', '🗣', 'صدا'], ['diag', '🩺', 'عیب‌یابی']].forEach(([id, ic, name]) => {
+  [['home', '🏠', 'اتاق'], ['radio', '📻', 'رادیو'], ['tv', '📺', 'تلویزیون'], ['vcr', '📼', 'ویدئو'], ['hifi', '🎛', 'هایفای'], ['studio', '🎬', 'استودیو'], ['pyramid', '🪞', 'هرم'], ['worlds', '🌀', 'جهان‌ها'], ['tel', '📞', 'مخابرات'], ['lab', '🧪', 'آزمایشگاه'], ['voice', '🗣', 'صدا'], ['diag', '🩺', 'عیب‌یابی']].forEach(([id, ic, name]) => {
     const b = h('button', { type: 'button', class: 'navb', onclick: () => show(id) }, h('span', null, ic), name); b._id = id; nav.append(b);
   });
 
@@ -102,7 +104,7 @@
   setInterval(() => {
     const now = performance.now(), dt = Math.min(0.5, (now - last) / 1000); last = now;
     try {
-      BZ.world.tick(dt); BZ.vcr.tick(dt);
+      BZ.world.tick(dt); BZ.vcr.tick(dt); if (BZ.tel) BZ.tel.tick(dt);
       if (BZ.audio.ctx) { BZ.radio.update(dt); BZ.tv.update(); BZ.vcr.update(); BZ.hifi.update(dt); }
       clockEl.textContent = BZ.clockHM(BZ.world.time) + (BZ.world.isNight() ? ' 🌙' : ' ☀') + (BZ.world.speed > 1 ? ' ×' + BZ.world.speed : '');
     } catch (e) { console.error(e); }
@@ -111,7 +113,7 @@
 
   // ----- رسم -----
   // حلقهٔ رسم با «تنظیم‌گر بار»: اگر رسم کند شد، به‌جای هنگ‌کردن نرخ فریم خودکار پایین می‌آید (برای گوشی‌های ضعیف)
-  const HEAVY = { pyramid: 33, worlds: 33 };   // تب‌های سنگین حداکثر ۳۰ فریم بر ثانیه
+  const HEAVY = { pyramid: 33, worlds: 33, tel: 50 };   // تب‌های سنگین حداکثر ۳۰ فریم بر ثانیه
   let lastPaint = 0, costAvg = 0;
   (function frame(now) {
     requestAnimationFrame(frame);
